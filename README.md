@@ -1,64 +1,124 @@
-# codex-api-aggregator
-
-把两个官方 OAuth 账号和多个兼容 API 聚成一个 OpenAI 兼容入口，按优先级自动故障转移，官方额度不足时自动保护。
-
-适用于想用一个本地地址同时吃多个上游、又不想在客户端里逐个切换的人。日志不记录请求与回复正文和凭据，Docker 默认只向本机开放端口。
-
-> 开源发行版不包含任何真实 API Key、OAuth 凭据、请求日志、额度数据、运行状态或本机网络配置，也不会替你创建供应商账号。
-
 <p align="center">
-  <img src="./assets/readme/hero.svg" width="100%" alt="本地兼容网关连接官方 OAuth 与兼容 API 来源，展示优先级、额度预留和恢复回迁。">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/header/graph.svg?title=codex-api-aggregator&subtitle=OpenAI-compatible+local+gateway+with+priority+failover+%26+quota+reserve&logo=docker&theme=blue&align=left&mode=dark" />
+    <img alt="codex-api-aggregator" src="https://shieldcn.dev/header/graph.svg?title=codex-api-aggregator&subtitle=OpenAI-compatible+local+gateway+with+priority+failover+%26+quota+reserve&logo=docker&theme=blue&align=left&mode=light" />
+  </picture>
 </p>
 
-## 能做什么
+<p align="center">
+  <a href="https://github.com/Hello-Moeka/codex-api-aggregator/releases/tag/v0.1.0"><img alt="Release v0.1.0" src="https://shieldcn.dev/github/release/Hello-Moeka/codex-api-aggregator.svg?variant=branded&theme=blue" /></a>
+  <a href="./LICENSE"><img alt="AGPL-3.0-or-later License" src="https://shieldcn.dev/github/license/Hello-Moeka/codex-api-aggregator.svg?variant=secondary" /></a>
+  <img alt="Python 3.13" src="https://shieldcn.dev/badge/Python-3.13-blue.svg?variant=secondary&logo=python" />
+  <img alt="Docker Compose" src="https://shieldcn.dev/badge/Docker-Compose-52525b.svg?variant=secondary&logo=docker" />
+  <img alt="OpenAI-Compatible API" src="https://shieldcn.dev/badge/API-OpenAI--Compatible-52525b.svg?variant=secondary" />
+</p>
 
-- 按来源优先级故障转移，会话绑定来源，会话中转时下一次请求优先试回官方来源。
-- 来源故障、特定模型无渠道、余额不足、授权失效、限流分别退避，自动恢复验证。
-- 中转余额只以独立余额查询接口为准；推理返回的余额错误只隔离当前来源的当前模型。
-- 模型级错误在连续 1 小时无真实业务尝试后自动过期；恢复探测不续期。
-- 官方额度默认预留 10%，短窗口与周窗口独立判断，查询未知时保护性跳过。
-- 中文深浅色控制面板：排序、启停、测试、恢复检查、请求元数据日志。
-- 手动同步上游模型目录，保留上游原名；支持来源前缀定向请求。
+<p align="center">
+  把两个官方 OAuth 账号与多个兼容 API 聚成一个本机 OpenAI 兼容入口，按优先级自动故障转移并在官方额度不足时保护性跳过。
+</p>
 
-## 先看证据
+<p align="center">
+  <a href="#架构与组件">架构与组件</a> ·
+  <a href="#核心能力">核心能力</a> ·
+  <a href="#快速开始">快速开始</a> ·
+  <a href="#切换策略与文档">切换策略</a> ·
+  <a href="#验证证据">验证证据</a> ·
+  <a href="./AGENT_DEPLOY.md">AI Agent 部署手册</a>
+</p>
 
-- 九套模拟与展示回归共 251 项通过，未使用真实账号或调用真实供应商。
-- 104 项审计修复与状态展示检查通过；模拟路由、额度保护和恢复定时测试通过。
-- 限制：开源独立实例的 Docker 构建、真实供应商请求及客户端行为尚未完成端到端验收，部署后需按手册实际验证。
+---
+
+适用于想用一个本机入口同时使用多个上游、又不想在客户端里逐个切换来源的场景。请求与回复正文、API Key、OAuth 凭据不写入日志，Docker Compose 默认仅向本机回环地址开放端口。
+
+> [!IMPORTANT]
+> 开源发行版不包含任何真实 API Key、OAuth 凭据、请求日志、额度数据、运行状态或本机网络配置，也不会替你创建供应商账号。镜像构建所需的 `docker/cli-proxy-api` 为外部组件（适配基线 CLIProxyAPI `v8.0.31`），需按其自身许可与校验和单独获取。
+
+## 架构与组件
+
+![codex-api-aggregator 本地网关架构与故障转移闭环](./assets/readme/architecture.svg)
+
+| 服务 | 源码 / 镜像入口 | 作用 | 端口绑定 |
+| --- | --- | --- | --- |
+| `init` | [scripts/bootstrap_open_source.py](./scripts/bootstrap_open_source.py) | 首次生成随机客户端/管理 Key、缺失配置与网关配置文件后退出 | 一次性初始化服务 |
+| `router` | [scripts/router.py](./scripts/router.py) | 统一 OpenAI 兼容入口（`/v1/models`、`/v1/responses`、`/v1/chat/completions`、`/health`），负责选路、熔断、预留与探测 | `127.0.0.1:18317` → 容器 `18319` |
+| `panel` | [scripts/controller.py](./scripts/controller.py) + [web/](./web/index.html) | 中文深浅色控制面板，提供排序、启停、OAuth 设备授权、目录同步、余额刷新与请求元数据日志 | `127.0.0.1:18318` → 容器 `18318` |
+| `gateway` | `docker/cli-proxy-api` | 外部 CLIProxyAPI 协议适配与 OAuth 登录（由 `panel` 热更新配置） | 仅 Docker 内部 `18317` |
+
+## 核心能力
+
+- **优先级故障转移与会话保持**：按配置顺序尝试候选来源；支持通过 `session_id`、`x-session-id`、`conversation_id` 或 `prompt_cache_key` 哈希绑定来源（1 小时闲置失效，最多 5,000 条），支持 `来源前缀/模型名` 定向请求。
+- **官方恢复接管与中转回迁**：会话落在中转来源时，默认保持至少 10 分钟；靠前中转来源需完成 2 次恢复探测与默认 5 分钟观察期及额外探测后在下一请求边界回迁；官方账号恢复则在下一请求边界直接接管，且不主动抢占健康的 Plus B。
+- **分级错误隔离与 1 小时闲置清理**：解析嵌套 JSON/SSE 结构化错误（最多 4 层），区分请求停止错误、来源级熔断（连续 3 次或最近 10 次至少 6 次，30s–900s 指数退避）、模型级不可用与能力指纹隔离（`capability-state.json`，工具/多模态失败不污染普通文本路由）。模型级与能力级错误连续 1 小时无真实业务尝试后自动过期，探测不续期。
+- **官方额度保护与独立余额判断**：官方短窗口与周窗口独立校验，默认预留 10%（面板支持 1%–50% 整数配置），任一窗口已用 ≥90% 或查询未知时保护性跳过；中转余额只以 `topapi` / `newapi` 独立余额接口为准，推理返回的余额错误仅隔离当前来源的当前模型。
+- **中文控制面板与脱敏日志**：支持深浅色切换、手动同步上游模型原名、单来源定向测试与并发批量测试（默认测试模型 `gpt-6.1-sol`）；`routing-requests.sqlite` 保留最近 5,000 条元数据（面板展示 300 条），不保存对话正文、上游原始错误正文或密钥。
 
 ## 快速开始
 
-1. 复制 `compose.example.yaml` 为 `compose.yaml`，按注释设置端口和数据目录。
-2. 把兼容的 CLIProxyAPI 可执行文件放入 `docker/cli-proxy-api`（外部组件，需按其自己的许可和再分发条款单独获取；适配基线为 CLIProxyAPI v8.0.31）。
-3. 根据 `private/*.example.json` 创建运行配置，真实上游地址和 Key 只保存在本地 `private/` 中。
+1. 复制 [compose.example.yaml](./compose.example.yaml) 为 `compose.yaml`，按需调整端口或挂载路径：
+
+```powershell
+Copy-Item compose.example.yaml compose.yaml
+```
+
+```bash
+cp compose.example.yaml compose.yaml
+```
+
+2. 获取与目标 Docker Linux 架构一致的 CLIProxyAPI（适配基线 `v8.0.31`），核对官方 `checksums.txt` 后放入 `docker/cli-proxy-api`（详见 [docker/README.md](./docker/README.md)）。
+3. 如需接入第三方兼容 API，参考 `private/upstreams.example.json` 创建本地 `private/upstreams.json`（真实地址与 Key 仅留存在本地 `private/` 中）；也可先空数组启动，后续按手册添加。
+4. 构建镜像并启动服务：
 
 ```powershell
 docker compose build
 docker compose up -d
+docker compose ps -a
 ```
 
-4. 打开控制面板完成来源配置和 OAuth 登录。控制器和路由器代码不访问用户的 Codex 配置目录。
+5. 确认 `init` 正常退出（`Exited (0)`）、`gateway` 与 `router` 为 `healthy` 后，打开本机控制面板 `http://127.0.0.1:18318/` 完成 Plus 槽位设备码授权与上游模型同步。控制器和路由器代码不访问宿主机用户的 `.codex` 配置目录。
 
-| 服务 | 作用 | 地址 |
+> [!NOTE]
+> AI Agent 接手部署或验收请先完整阅读 [AGENT_DEPLOY.md](./AGENT_DEPLOY.md)。面板支持管理已有来源；新增或删除第三方供应商需编辑本地 `private/upstreams.json` 与 `private/control-settings.json` 并按部署手册重新生成配置。
+
+<details>
+<summary>展开查看：本地目录与 private/ 配置模板说明</summary>
+
+| 路径 | 用途 | 是否入库 |
 | --- | --- | --- |
-| router | API 入口 | `127.0.0.1:18317` |
-| panel | 中文控制面板 | `127.0.0.1:18318` |
-| gateway | 协议适配与 OAuth（仅内部访问） | 容器端口 18317 |
+| `private/secrets.json` | 由 `bootstrap_open_source.py` 自动生成随机 `client` / `management` Key | 否（已忽略） |
+| `private/upstreams.json` | 参考 [private/upstreams.example.json](./private/upstreams.example.json) 配置兼容 API 上游、协议与余额接口 | 否（已忽略） |
+| `private/control-settings.json` | 参考 [private/control-settings.example.json](./private/control-settings.example.json) 保存来源排序、启停、会话保持与预留比例 | 否（已忽略） |
+| `private/official-models.json` | 参考 [private/official-models.example.json](./private/official-models.example.json) 缓存官方槽位模型目录 | 否（已忽略） |
+| `private/auths/` | 存放 Plus A/B 设备授权凭据 | 否（仅 `.gitkeep` 入库） |
 
-AI Agent 请先读 [AGENT_DEPLOY.md](AGENT_DEPLOY.md)；首次初始化由 Compose 的 init 服务完成。面板支持管理已有来源，新增来源需要编辑本地 `upstreams.json` 再按部署文档更新配置。
+</details>
 
-## 切换策略
+## 切换策略与文档
 
-详见 [切换逻辑说明](docs/切换逻辑说明.md)：中转站默认保持 10 分钟，靠前来源经过恢复观察与额外验证后在下一请求回迁；恢复探测复用业务协议校验。错误码识别、模型闲置清理见 [错误分类与模型闲置清理](docs/错误分类与模型闲置清理.md)，审计过程见 [审计报告](docs/代码与切换逻辑审计-20261017.md)，版本变化见 [RELEASE_NOTES.md](RELEASE_NOTES.md)。
+| 文档 | 内容说明 |
+| --- | --- |
+| [docs/切换逻辑说明.md](./docs/切换逻辑说明.md) | 默认选路顺序、输出前故障转移、10 分钟中转保持、官方接管、熔断与续接边界（`previous_response_id`） |
+| [docs/错误分类与模型闲置清理.md](./docs/错误分类与模型闲置清理.md) | 多层结构化错误码识别、脱敏诊断字段、模型级与能力级 1 小时闲置过期规则 |
+| [docs/代码与切换逻辑审计-20261017.md](./docs/代码与切换逻辑审计-20261017.md) | 2026-10-17 路由器、控制面板与 Docker 配置审计发现及设计限制 |
+| [AGENT_DEPLOY.md](./AGENT_DEPLOY.md) | 面向 AI Agent 的部署边界、配置字段规则、分级验收顺序与升级回滚规范 |
+| [docker/README.md](./docker/README.md) | 外部 `cli-proxy-api` 二进制准备、校验和与许可注意事项 |
+| [RELEASE_NOTES.md](./RELEASE_NOTES.md) | 版本发布与审计修订说明 |
+
+## 验证证据
+
+- `reports/` 目录中保存了 9 份本地模拟与前端展示验证报告（共 **253** 项检查通过，`real_provider_calls = false` / 0 真实供应商调用）：路由 `26`、额度预留 `21`、恢复计时 `8`、回迁保持 `13`、审计回归 `23`、修复集成 `16`、模型闲置 `15`、错误分类 `94`、前端展示 `37`。
+- `scripts/` 目录另提供能力隔离测试 [verify_capability_routing.py](./scripts/verify_capability_routing.py)、网关透传测试 [verify_api_passthrough.py](./scripts/verify_api_passthrough.py)（需本地 `cli-proxy-api` 二进制）及隔离上游对比脚本 [verify_live_api_cloaking.py](./scripts/verify_live_api_cloaking.py)（会连接本地配置的真实上游）。
+
+> [!NOTE]
+> 验证边界：开源独立实例的完整 Docker 构建、真实供应商请求及客户端行为尚未完成端到端验收；部署后请按 [AGENT_DEPLOY.md](./AGENT_DEPLOY.md) 第 6 节顺序完成结构、模拟与授权真实推理验收。
 
 ## 安全与发布检查
 
-- `private/`、`reports/`、`runtime/` 和 SQLite 文件不进入 Git。
-- 不提交 API Key、OAuth token、Cookie、设备码或真实上游 URL。
-- 为客户端 Key 和管理 Key 生成不同的随机值。
-- 控制面板只绑定本机地址；是否把 API 开到局域网由部署者自行决定。
-- 外部 CLIProxyAPI 的许可允许当前分发方式时才随版本一起分发。
+- `private/`、`reports/`、`runtime/`、`compose.yaml` 与 `*.sqlite*` 文件已加入 `.gitignore`，严禁提交到版本控制。
+- 不提交或打印 API Key、OAuth token、Cookie、设备码或真实上游 URL。
+- `secrets.json` 中的客户端 Key 与管理 Key 保持不同随机值；首次由 `init` 自动生成，勿将示例占位符用于生产。
+- 控制面板无远程登录鉴权，仅绑定 `127.0.0.1:18318` 并校验 `Host` / `Origin` / `X-CSRF-Token`；是否将 `18317` API 端口开放到局域网由部署者自行评估。
+- 仅在外部 CLIProxyAPI 的许可允许当前分发方式时才可随打包版本一起分发。
 
 ## 许可和第三方组件
 
-本仓库的控制器、路由器、网页和编排文件采用 AGPL-3.0-or-later，详见 [LICENSE](LICENSE)。外部网关、供应商 SDK、模型服务和图标等仍受各自许可约束，发布整合版本时保留对应版权和许可声明（见 [NOTICE](NOTICE)）。
+本仓库自研的控制器、路由器、网页控制台、测试脚本与编排文件采用 **AGPL-3.0-or-later** 许可，详见 [LICENSE](./LICENSE)。外部网关（CLIProxyAPI）、供应商 SDK、模型服务等仍受各自许可约束；发布整合或网络服务版本时需按 AGPL 要求保留版权/许可声明（见 [NOTICE](./NOTICE)）并提供对应源码获取方式。

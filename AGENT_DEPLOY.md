@@ -24,7 +24,7 @@
 | web/ | 控制面板静态资源 |
 | private/*.example.json | 可发布模板，不含真实账号 |
 | private/ | 运行时凭据及数据库，不得发布 |
-| docker/cli-proxy-api | 外部 CLIProxyAPI Linux 二进制，发行目录不附带 |
+| docker/cli-proxy-api | 外部 CLIProxyAPI Linux 二进制，发行目录不附带（详见 [docker/README.md](./docker/README.md)） |
 | init | 一次性初始化服务：生成私有配置，再生成网关配置 |
 | gateway | CLIProxyAPI 协议适配与 OAuth，容器端口 18317，仅内部访问 |
 | router | API 入口，容器 18319 映射宿主 18317 |
@@ -140,12 +140,13 @@ python scripts/verify_audit.py
 python scripts/verify_review_fixes.py
 python scripts/verify_model_idle.py
 python scripts/verify_error_classification.py
+python scripts/verify_capability_routing.py
 node scripts/verify_presentation.cjs
 ```
 
-测试使用临时目录和模拟凭据，不连接真实供应商。报告变量是报告输出位置；部分脚本默认 /tmp，Windows 应按上述设置并确保 reports 存在。
+测试使用临时目录和模拟凭据，不连接真实供应商。报告变量是报告输出位置；部分脚本默认 `/tmp`，Windows 应按上述设置并确保 `reports` 存在。
 
-最后一项需要 Node.js。九套检查合计至少 254 项，覆盖路由、额度预留、恢复计时、10 分钟保持与回迁、模型错误闲置清理、结构化错误分类、审计回归及状态展示。
+最后一项需要 Node.js。`reports/` 中九份基础报告合计 253 项检查（另有 `verify_capability_routing.py` 覆盖工具与能力指纹隔离），覆盖路由、额度预留、恢复计时、10 分钟保持与回迁、模型错误闲置清理、结构化错误分类、审计回归及状态展示。另注：`scripts/verify_api_passthrough.py` 需本地 `cli-proxy-api` 二进制，`scripts/verify_live_api_cloaking.py` 会向本地配置的真实上游发请求（仅在 6.3 授权后按需使用）。
 
 ### 6.3 真实推理验收，需要用户授权的来源
 
@@ -155,11 +156,11 @@ node scripts/verify_presentation.cjs
 
 官方恢复接管只在下一请求边界发生，不打断输出。previous_response_id 仍绑定原来源，无法安全跨来源续接时应提交完整历史。进程重启不保留会话/response_id 映射。不要用真实账号故意耗尽额度来做验收。
 
-中转站会话保持至少 10 分钟；靠前来源恢复需要两次成功、默认 5 分钟观察和额外验证。当前来源故障立即回退；官方恢复接管不受 10 分钟限制。健康 Plus B 不会被 Plus A 主动抢占。完整规则及按钮区别见 [切换逻辑说明](docs/切换逻辑说明.md)。
+中转站会话保持至少 10 分钟；靠前来源恢复需要两次成功、默认 5 分钟观察和额外验证。当前来源故障立即回退；官方恢复接管不受 10 分钟限制。健康 Plus B 不会被 Plus A 主动抢占。完整规则及按钮区别见 [切换逻辑说明](./docs/切换逻辑说明.md)。
 
 报告必须区分：结构验证、模拟验证、真实上游验证、客户端验收；未测项明确标记。不要声称用户设备端可用，除非实际从该设备验证。
 
-模型级错误在连续 1 小时没有真实业务尝试后自动清理，后台探测、手动测试及余额查询不续期；清理不等于恢复验证通过。错误分类与 HTTP/SSE 包装的验收边界见 [专门说明](docs/错误分类与模型闲置清理.md)。
+模型级错误在连续 1 小时没有真实业务尝试后自动清理，后台探测、手动测试及余额查询不续期；清理不等于恢复验证通过。错误分类与 HTTP/SSE 包装的验收边界见 [专门说明](./docs/错误分类与模型闲置清理.md)。
 
 ## 7. 升级、回滚和自动启动
 

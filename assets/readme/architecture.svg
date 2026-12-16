@@ -1,0 +1,124 @@
+<svg viewBox="0 0 800 402" width="800" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc">
+  <title id="title">codex-api-aggregator 本地网关架构与故障转移闭环</title>
+  <desc id="desc">展示本地 Panel、Router 与 Gateway 三组件如何衔接外部调用与官方 OAuth / 兼容 API 上游，并通过 10% 额度预留、分级错误隔离与恢复探测完成故障转移及回迁闭环。</desc>
+  <style>
+    text { font-family: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', system-ui, sans-serif; }
+  </style>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="2" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0,0 L8,4 L0,8 L2,4 z" fill="#64748b"/>
+    </marker>
+    <marker id="arrow-blue" markerWidth="8" markerHeight="8" refX="2" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0,0 L8,4 L0,8 L2,4 z" fill="#3b82f6"/>
+    </marker>
+    <marker id="arrow-orange" markerWidth="8" markerHeight="8" refX="2" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0,0 L8,4 L0,8 L2,4 z" fill="#f59e0b"/>
+    </marker>
+    <marker id="arrow-green" markerWidth="8" markerHeight="8" refX="2" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0,0 L8,4 L0,8 L2,4 z" fill="#22c55e"/>
+    </marker>
+    <marker id="arrow-purple" markerWidth="8" markerHeight="8" refX="2" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0,0 L8,4 L0,8 L2,4 z" fill="#a855f7"/>
+    </marker>
+    <marker id="arrow-red" markerWidth="8" markerHeight="8" refX="2" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0,0 L8,4 L0,8 L2,4 z" fill="#ef4444"/>
+    </marker>
+  </defs>
+
+  <!-- White canvas background -->
+  <rect x="0" y="0" width="800" height="402" fill="#ffffff"/>
+
+  <!-- Title: content x=22..778, center=400, top margin=22, y=22+12=34 -->
+  <text x="400" y="34" font-size="16" fill="#1e293b" text-anchor="middle">codex-api-aggregator 本地网关架构与故障转移闭环</text>
+
+  <!-- 1. Dashed grouping boxes -->
+  <rect x="22" y="54" width="148" height="184" rx="10" stroke="#94a3b8" stroke-dasharray="6,4" fill="#f8fafc"/>
+  <text x="32" y="68" font-size="11" fill="#64748b">外部入口 (本机)</text>
+
+  <rect x="200" y="54" width="364" height="184" rx="10" stroke="#94a3b8" stroke-dasharray="6,4" fill="#f8fafc"/>
+  <text x="210" y="68" font-size="11" fill="#64748b">Docker Compose 本地网关栈</text>
+
+  <rect x="594" y="54" width="184" height="204" rx="10" stroke="#94a3b8" stroke-dasharray="6,4" fill="#f8fafc"/>
+  <text x="604" y="68" font-size="11" fill="#64748b">上游来源 (按优先级故障转移)</text>
+
+  <rect x="22" y="284" width="756" height="96" rx="10" stroke="#94a3b8" stroke-dasharray="6,4" fill="#f8fafc"/>
+  <text x="32" y="298" font-size="11" fill="#64748b">额度与恢复闭环</text>
+
+  <!-- 2. Connectors -->
+  <!-- Admin -> Panel -->
+  <path d="M161,109 L203,109" fill="none" stroke="#3b82f6" stroke-width="1.5" marker-end="url(#arrow-blue)"/>
+  <!-- Client -> Router -->
+  <path d="M161,191 L203,191" fill="none" stroke="#3b82f6" stroke-width="1.5" marker-end="url(#arrow-blue)"/>
+  <!-- Panel -> Router -->
+  <path d="M289,141 L289,153" fill="none" stroke="#f59e0b" stroke-width="1.5" marker-end="url(#arrow-orange)"/>
+  <!-- Panel -> Gateway -->
+  <path d="M369,125 L383,125" fill="none" stroke="#f59e0b" stroke-width="1.5" marker-end="url(#arrow-orange)"/>
+  <!-- Router -> Gateway -->
+  <path d="M369,175 L383,175" fill="none" stroke="#f59e0b" stroke-width="1.5" marker-end="url(#arrow-orange)"/>
+
+  <!-- Gateway -> Upstreams -->
+  <path d="M553,128 C 580,128 580,98 597,98" fill="none" stroke="#22c55e" stroke-width="1.5" marker-end="url(#arrow-green)"/>
+  <path d="M553,150 C 580,150 580,160 597,160" fill="none" stroke="#22c55e" stroke-width="1.5" marker-end="url(#arrow-green)"/>
+  <path d="M553,172 C 580,172 580,222 597,222" fill="none" stroke="#a855f7" stroke-width="1.5" marker-end="url(#arrow-purple)"/>
+
+  <!-- Reserve -> Router -->
+  <path d="M155,307 C 155,264 250,264 250,229" fill="none" stroke="#22c55e" stroke-width="1.5" marker-end="url(#arrow-green)"/>
+  <!-- Router -> Isolate -->
+  <path d="M306,223 L306,301" fill="none" stroke="#ef4444" stroke-width="1.5" marker-end="url(#arrow-red)"/>
+  <!-- Isolate -> Probe -->
+  <path d="M391,339 L403,339" fill="none" stroke="#f59e0b" stroke-width="1.5" marker-end="url(#arrow-orange)"/>
+  <!-- Probe -> Reclaim -->
+  <path d="M579,339 L591,339" fill="none" stroke="#3b82f6" stroke-width="1.5" marker-end="url(#arrow-blue)"/>
+  <!-- Reclaim -> Router (closed-loop dashed) -->
+  <path d="M640,307 C 640,272 340,272 340,229" fill="none" stroke="#3b82f6" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#arrow-blue)"/>
+
+  <!-- 3. Solid boxes and labels -->
+  <!-- Group 1: Admin & Client -->
+  <rect x="36" y="82" width="120" height="54" rx="6" fill="#dbeafe" stroke="#3b82f6"/>
+  <text x="96" y="104" font-size="12" fill="#1e40af" text-anchor="middle">本地管理员</text>
+  <text x="96" y="122" font-size="12" fill="#1e40af" text-anchor="middle">浏览器 :18318</text>
+
+  <rect x="36" y="164" width="120" height="54" rx="6" fill="#dbeafe" stroke="#3b82f6"/>
+  <text x="96" y="186" font-size="12" fill="#1e40af" text-anchor="middle">客户端 / SDK</text>
+  <text x="96" y="204" font-size="12" fill="#1e40af" text-anchor="middle">Bearer :18317</text>
+
+  <!-- Group 2: Panel, Router, Gateway -->
+  <rect x="214" y="82" width="150" height="54" rx="6" fill="#fef3c7" stroke="#f59e0b"/>
+  <text x="289" y="104" font-size="12" fill="#b45309" text-anchor="middle">Panel (:18318)</text>
+  <text x="289" y="122" font-size="12" fill="#b45309" text-anchor="middle">余额 · 同步 · OAuth</text>
+
+  <rect x="214" y="164" width="150" height="54" rx="6" fill="#fef3c7" stroke="#f59e0b"/>
+  <text x="289" y="186" font-size="12" fill="#b45309" text-anchor="middle">Router (:18319)</text>
+  <text x="289" y="204" font-size="12" fill="#b45309" text-anchor="middle">选路 · 熔断 · 预留</text>
+
+  <rect x="394" y="114" width="154" height="72" rx="6" fill="#f3e8ff" stroke="#a855f7"/>
+  <text x="471" y="145" font-size="12" fill="#6b21a8" text-anchor="middle">Gateway (:18317)</text>
+  <text x="471" y="163" font-size="12" fill="#6b21a8" text-anchor="middle">CLIProxyAPI 适配</text>
+
+  <!-- Group 3: Upstreams -->
+  <rect x="608" y="80" width="156" height="36" rx="6" fill="#d1fae5" stroke="#22c55e"/>
+  <text x="686" y="102" font-size="12" fill="#166534" text-anchor="middle">P1 · 官方 OAuth A</text>
+
+  <rect x="608" y="142" width="156" height="36" rx="6" fill="#d1fae5" stroke="#22c55e"/>
+  <text x="686" y="164" font-size="12" fill="#166534" text-anchor="middle">P2 · 官方 OAuth B</text>
+
+  <rect x="608" y="204" width="156" height="36" rx="6" fill="#f3e8ff" stroke="#a855f7"/>
+  <text x="686" y="226" font-size="12" fill="#6b21a8" text-anchor="middle">P3+ · 兼容 API 中转</text>
+
+  <!-- Group 4: Closed Loop -->
+  <rect x="38" y="312" width="160" height="54" rx="6" fill="#d1fae5" stroke="#22c55e"/>
+  <text x="118" y="334" font-size="12" fill="#166534" text-anchor="middle">官方 10% 额度预留</text>
+  <text x="118" y="352" font-size="12" fill="#166534" text-anchor="middle">短/周窗口 ≥90% 跳过</text>
+
+  <rect x="226" y="312" width="160" height="54" rx="6" fill="#fce7f3" stroke="#ec4899"/>
+  <text x="306" y="334" font-size="12" fill="#9d174d" text-anchor="middle">分级错误隔离</text>
+  <text x="306" y="352" font-size="12" fill="#9d174d" text-anchor="middle">来源熔断 · 模型/能力 1h</text>
+
+  <rect x="414" y="312" width="160" height="54" rx="6" fill="#fef3c7" stroke="#f59e0b"/>
+  <text x="494" y="334" font-size="12" fill="#b45309" text-anchor="middle">恢复探测 (half_open)</text>
+  <text x="494" y="352" font-size="12" fill="#b45309" text-anchor="middle">复用业务校验 · 2 次成功</text>
+
+  <rect x="602" y="312" width="160" height="54" rx="6" fill="#dbeafe" stroke="#3b82f6"/>
+  <text x="682" y="334" font-size="12" fill="#1e40af" text-anchor="middle">观察期与回迁接管</text>
+  <text x="682" y="352" font-size="12" fill="#1e40af" text-anchor="middle">官方即接管 · 中转持 10m</text>
+</svg>
